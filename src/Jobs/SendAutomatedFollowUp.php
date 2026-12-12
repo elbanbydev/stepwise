@@ -23,10 +23,20 @@ final class SendAutomatedFollowUp implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    /** Retries are counted on the follow-up row, not by the queue driver. */
-    public int $tries = 1;
+    /**
+     * Retries are counted on the follow-up row, not by the queue driver - but
+     * the queue still has to allow them. A released job comes back with its
+     * attempt count raised, and a driver limit below the retry policy's budget
+     * fails it on the way in: handle() never runs again and the row sits in
+     * "queued" forever with nobody left to send it. One attempt more than the
+     * policy keeps the queue out of the decision.
+     */
+    public int $tries = 0;
 
-    public function __construct(public readonly int $followUpId) {}
+    public function __construct(public readonly int $followUpId)
+    {
+        $this->tries = max(1, (int) config('stepwise.automation.retry.max_attempts', 3)) + 1;
+    }
 
     public function handle(ProviderManager $providers, ConsentManager $consent): void
     {

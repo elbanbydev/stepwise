@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A temporary provider failure never actually retried.** `SendAutomatedFollowUp` counted its attempts on the follow-up row and released the job for the next try, but the job also carried `$tries = 1`. A released job comes back to the worker with its attempt count raised, so the second delivery was failed before `handle()` ran: the row stayed `queued` with an error message and nothing was left to send it. The queue limit now sits one attempt above the retry policy's own budget, so the row decides how many tries a message gets.
+- **A quiet-hours window written as "9:00" turned itself inside out.** The window was compared as text, where "9:00" sorts after "17:00", so a 09:00-17:00 window became "from 9pm until 9am" and 3am counted as quiet while 10am counted as fine. Hours and minutes are parsed now, "9:00" and "09:00" mean the same thing, and a window nobody can read is treated as no window instead of a nonsense one.
+
+Both are pinned by tests that fail on the old code: `tests/Feature/AutomationEngineTest.php` for the window, `tests/Feature/AutomatedSendTest.php` for the retry budget.
+
 ## v0.6.0 - 2026-12-04
 
 Breaking rename: **Rehla is now Stepwise** (`elbanbydev/stepwise`). Behavior is unchanged; only names changed. Existing installs keep their data through an upgrade migration.
