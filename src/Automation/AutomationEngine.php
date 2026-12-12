@@ -343,11 +343,38 @@ final class AutomationEngine
             }
         }
 
-        $local = $now->copy()->setTimezone($timezone)->format('H:i');
+        $from = self::minutes($start);
+        $to = self::minutes($end);
 
-        return $start < $end
-            ? $local >= $start && $local < $end
-            : $local >= $start || $local < $end;
+        // A window nobody can read is not a window: comparing "9:00" with "21:00"
+        // as text says 9am is after 9pm, which silently sends at 3am.
+        if ($from === null || $to === null) {
+            return false;
+        }
+
+        $local = $now->copy()->setTimezone($timezone);
+        $nowMinutes = ((int) $local->format('G')) * 60 + (int) $local->format('i');
+
+        return $from < $to
+            ? $nowMinutes >= $from && $nowMinutes < $to
+            : $nowMinutes >= $from || $nowMinutes < $to;
+    }
+
+    /** "9:00", "09:00" and "21:30" are all readable; anything else is null. */
+    private static function minutes(string $value): ?int
+    {
+        if (preg_match('/^(\d{1,2}):(\d{2})$/', trim($value), $m) !== 1) {
+            return null;
+        }
+
+        $hours = (int) $m[1];
+        $mins = (int) $m[2];
+
+        if ($hours > 23 || $mins > 59) {
+            return null;
+        }
+
+        return $hours * 60 + $mins;
     }
 
     /**

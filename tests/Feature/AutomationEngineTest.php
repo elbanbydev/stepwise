@@ -299,3 +299,26 @@ it('prunes old automatic rows only, never manual ones or queued ones', function 
 
     expect(StepwiseFollowUp::query()->count())->toBe(2);
 });
+
+it('reads a quiet-hours window that is not zero-padded', function () {
+    stuckUser($this);
+    Carbon::setTestNow('2026-03-10 03:00:00');
+
+    // "9:00" is how a person writes nine in the morning. Compared as text it
+    // sorts after "17:00", which turned a 09:00-17:00 window inside out and
+    // called 3am quiet - the one hour nobody wants a message.
+    config()->set('stepwise.automation.quiet_hours', ['start' => '9:00', 'end' => '17:00']);
+
+    expect(app(AutomationEngine::class)->run(dryRun: true)->sends)->toHaveCount(1);
+
+    Carbon::setTestNow('2026-03-10 10:00:00');
+    expect(app(AutomationEngine::class)->run()->skipped)->toHaveKey('quiet_hours');
+});
+
+it('treats an unreadable quiet-hours window as no window instead of a nonsense one', function () {
+    stuckUser($this);
+    Carbon::setTestNow('2026-03-10 03:00:00');
+    config()->set('stepwise.automation.quiet_hours', ['start' => 'nine', 'end' => '17:00']);
+
+    expect(app(AutomationEngine::class)->run(dryRun: true)->sends)->toHaveCount(1);
+});

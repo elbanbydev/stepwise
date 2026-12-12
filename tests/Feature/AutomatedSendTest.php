@@ -154,3 +154,14 @@ it('shows source and delivery status in the history', function () {
 
     expect($item['source'])->toBe('automation')->and($item['status'])->toBe('queued');
 });
+
+it('lets the queue deliver as many attempts as the retry policy allows', function () {
+    // The row counts the attempts, but a queue tries limit below that budget
+    // fails a released job before handle() runs, and the row is stranded in
+    // "queued" with nobody left to send it.
+    config()->set('stepwise.automation.retry.max_attempts', 3);
+    expect((new SendAutomatedFollowUp(1))->tries)->toBeGreaterThanOrEqual(3);
+
+    config()->set('stepwise.automation.retry.max_attempts', 7);
+    expect((new SendAutomatedFollowUp(1))->tries)->toBeGreaterThanOrEqual(7);
+});
